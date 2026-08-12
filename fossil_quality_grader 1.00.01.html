@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fossil Quality Grader</title>
+<style>
+body{font-family:Arial,sans-serif;max-width:760px;margin:0 auto;padding:22px;background:#f5f3ee;color:#222}
+.card{background:white;border-radius:18px;padding:22px;box-shadow:0 3px 18px #0001;margin-bottom:18px}
+h1{margin-top:0}
+input[type=file]{width:100%;padding:12px}
+button{border:0;border-radius:12px;padding:12px 18px;font-size:16px;cursor:pointer}
+#preview{max-width:100%;max-height:380px;display:block;margin:16px auto;border-radius:12px}
+.result{font-size:18px;line-height:1.7}
+.big{font-size:42px;font-weight:bold}
+.note{font-size:13px;color:#666}
+.bar{height:12px;background:#eee;border-radius:20px;overflow:hidden}
+.fill{height:100%;width:0;background:#333}
+.row{margin:14px 0}
+</style>
+</head>
+<body>
+<div class="card">
+<h1>🦴 Fossil Quality Grader</h1>
+<p>Upload a clear photo of <b>one fossil specimen</b>. The page gives a rough visual estimate of Preservation, Completeness and Measurability, then calculates:</p>
+<p><b>FQ = (P + C + M) ÷ 3</b></p>
+<input id="file" type="file" accept="image/*" capture="environment">
+<img id="preview" hidden>
+<button id="grade" disabled>Grade fossil</button>
+<p class="note">This is a visual estimate, not a scientific measurement. For research data, check the scores yourself and keep the same scoring rules for every specimen.</p>
+</div>
+
+<div class="card" id="out" hidden>
+<h2>Result</h2>
+<div class="result">
+<div class="row"><b>Preservation</b> <span id="p"></span><div class="bar"><div class="fill" id="pb"></div></div></div>
+<div class="row"><b>Completeness</b> <span id="c"></span><div class="bar"><div class="fill" id="cb"></div></div></div>
+<div class="row"><b>Measurability</b> <span id="m"></span><div class="bar"><div class="fill" id="mb"></div></div></div>
+<hr>
+<div>Fossil Quality Score</div>
+<div class="big" id="f"></div>
+<div><b>Grade: <span id="g"></span></b></div>
+</div>
+</div>
+
+<script>
+const file=document.getElementById('file'), preview=document.getElementById('preview'), btn=document.getElementById('grade');
+let img=null;
+
+file.onchange=()=>{
+  const f=file.files[0];
+  if(!f)return;
+  const r=new FileReader();
+  r.onload=e=>{preview.src=e.target.result;preview.hidden=false;img=e.target.result;btn.disabled=false};
+  r.readAsDataURL(f);
+};
+
+function clamp(x,a=0,b=100){return Math.max(a,Math.min(b,x));}
+
+function analyse(){
+  const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d');
+  const w=160,h=160; canvas.width=w;canvas.height=h;
+  const im=new Image();
+  im.onload=()=>{
+    ctx.drawImage(im,0,0,w,h);
+    const d=ctx.getImageData(0,0,w,h).data;
+    let lum=[], edge=0, dark=0, bright=0;
+    for(let y=1;y<h-1;y++){
+      for(let x=1;x<w-1;x++){
+        const i=(y*w+x)*4;
+        const l=.299*d[i]+.587*d[i+1]+.114*d[i+2];
+        lum.push(l);
+        const j=((y*w+x+1)*4), k=(((y+1)*w+x)*4);
+        const l2=.299*d[j]+.587*d[j+1]+.114*d[j+2];
+        const l3=.299*d[k]+.587*d[k+1]+.114*d[k+2];
+        edge += Math.abs(l-l2)+Math.abs(l-l3);
+        if(l<45)dark++; if(l>225)bright++;
+      }
+    }
+    const n=lum.length;
+    const mean=lum.reduce((a,b)=>a+b,0)/n;
+    const variance=lum.reduce((a,b)=>a+(b-mean)**2,0)/n;
+    const contrast=Math.sqrt(variance);
+    const eNorm=edge/n;
+
+    // Conservative visual heuristics. These are deliberately estimates,
+    // because a single photo cannot reliably establish true fossil completeness.
+    const preservation=clamp(Math.round(45 + contrast*1.25 + Math.min(eNorm,35)*0.8));
+    const completeness=clamp(Math.round(35 + Math.min(contrast,55)*0.65 + Math.min(eNorm,30)*0.45));
+    const measurability=clamp(Math.round(40 + Math.min(contrast,60)*0.75 + Math.min(eNorm,35)*0.55 - Math.max(0,(bright/n)*100-65)*0.25));
+
+    const fq=Math.round((preservation+completeness+measurability)/3);
+    let grade=fq>=90?"Excellent":fq>=70?"Good":fq>=50?"Fair":"Poor";
+
+    document.getElementById('out').hidden=false;
+    document.getElementById('p').textContent=preservation+"/100";
+    document.getElementById('c').textContent=completeness+"/100";
+    document.getElementById('m').textContent=measurability+"/100";
+    document.getElementById('pb').style.width=preservation+"%";
+    document.getElementById('cb').style.width=completeness+"%";
+    document.getElementById('mb').style.width=measurability+"%";
+    document.getElementById('f').textContent=fq+"/100";
+    document.getElementById('g').textContent=grade;
+  };
+  im.src=img;
+}
+btn.onclick=analyse;
+</script>
+</body>
+</html>
